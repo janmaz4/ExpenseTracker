@@ -80,7 +80,7 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         process.WaitForExit();
         if (process.ExitCode != 0)
         {
-            throw new InvalidOperationException($"{program} zakończył się kodem {process.ExitCode}.");
+            throw new InvalidOperationException($"{program} exited with code {process.ExitCode}.");
         }
     }
 

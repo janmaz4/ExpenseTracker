@@ -8,7 +8,7 @@ namespace ExpenseTracker.Api.Tests;
 public class CategoriesControllerTests(ApiFixture api)
 {
     [Fact]
-    public async Task Post_ZapisujeKategorie()
+    public async Task Post_SavesCategory()
     {
         var id = await api.CreateCategoryAsync("Transport");
 
@@ -18,7 +18,7 @@ public class CategoriesControllerTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task GetLista_ZawieraDodaneKategorie()
+    public async Task GetAll_ContainsAddedCategories()
     {
         var first = await api.CreateCategoryAsync("Dom");
         var second = await api.CreateCategoryAsync("Zdrowie");
@@ -30,7 +30,7 @@ public class CategoriesControllerTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task GetPoId_NieistniejacaKategoria_Zwraca404()
+    public async Task GetById_UnknownCategory_Returns404()
     {
         var response = await api.Client.GetAsync("/api/categories/999999");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);

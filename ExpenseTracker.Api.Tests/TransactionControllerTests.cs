@@ -22,7 +22,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
-    public async Task Post_ZapisujeTransakcje()
+    public async Task Post_SavesTransaction()
     {
         var created = await AddAsync(42.50m, "2026-12-22T10:00:00Z", "Zakupy");
 
@@ -37,7 +37,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     [InlineData("2026-12-22T10:00:00", "2026-12-22T10:00:00Z")]
     [InlineData("2026-12-22", "2026-12-22T00:00:00Z")]
     [InlineData("2026-12-22T00:30:00+01:00", "2026-12-21T23:30:00Z")]
-    public async Task Post_ZapisujeDateWUtc(string sent, string expected)
+    public async Task Post_StoresDateInUtc(string sent, string expected)
     {
         var created = await AddAsync(1, sent);
 
@@ -47,35 +47,35 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Post_NieistniejacyUzytkownik_Zwraca400()
+    public async Task Post_UnknownUser_Returns400()
     {
         var response = await PostAsync(new { userId = 999999, categoryId = _categoryId, amount = 1, date = "2026-12-22" });
         await AssertValidationErrorsAsync(response, "UserId");
     }
 
     [Fact]
-    public async Task Post_NieistniejacaKategoria_Zwraca400()
+    public async Task Post_UnknownCategory_Returns400()
     {
         var response = await PostAsync(new { userId = _userId, categoryId = 999999, amount = 1, date = "2026-12-22" });
         await AssertValidationErrorsAsync(response, "CategoryId");
     }
 
     [Fact]
-    public async Task Post_BrakWymaganychPol_Zwraca400()
+    public async Task Post_MissingRequiredFields_Returns400()
     {
         var response = await PostAsync(new { });
         await AssertValidationErrorsAsync(response, "Amount", "CategoryId", "Date", "UserId");
     }
 
     [Fact]
-    public async Task GetPoId_NieistniejacaTransakcja_Zwraca404()
+    public async Task GetById_UnknownTransaction_Returns404()
     {
         var response = await api.Client.GetAsync($"{Url}/999999");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
-    public async Task GetLista_ZawieraDodanaTransakcje()
+    public async Task GetAll_ContainsAddedTransaction()
     {
         var created = await AddAsync(1, "2026-12-22");
 
@@ -85,7 +85,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetUzytkownika_ZwracaTylkoJegoTransakcje()
+    public async Task GetByUser_ReturnsOnlyTheirTransactions()
     {
         var mine = await AddAsync(1, "2026-12-22");
         var otherUserId = await api.CreateUserAsync();
@@ -96,7 +96,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FiltrDaty_ObejmujeDokladnieJedenDzien()
+    public async Task DateFilter_CoversExactlyOneDay()
     {
         await AddAsync(1, "2026-12-21T23:59:59Z");
         var start = await AddAsync(1, "2026-12-22T00:00:00Z");
@@ -110,7 +110,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     [InlineData("?min=20", new[] { 20, 30 })]
     [InlineData("?max=20", new[] { 10, 20 })]
     [InlineData("?min=15&max=25", new[] { 20 })]
-    public async Task FiltrKwoty_ObejmujeGranice(string query, int[] expected)
+    public async Task AmountFilter_IncludesBounds(string query, int[] expected)
     {
         foreach (var amount in new[] { 10, 20, 30 })
         {
@@ -123,7 +123,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FiltrKategorii_ZwracaTylkoWybranaKategorie()
+    public async Task CategoryFilter_ReturnsOnlySelectedCategory()
     {
         var transport = await api.CreateCategoryAsync("Transport");
         var food = await AddAsync(1, "2026-12-22");
@@ -134,7 +134,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FiltrKategorii_LaczySieZInnymiFiltrami()
+    public async Task CategoryFilter_CombinesWithOtherFilters()
     {
         var transport = await api.CreateCategoryAsync("Transport");
         var expected = await AddAsync(50, "2026-12-22", categoryId: transport);
@@ -146,7 +146,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FiltrKategorii_BezTransakcji_ZwracaPustaListe()
+    public async Task CategoryFilter_NoTransactions_ReturnsEmptyList()
     {
         await AddAsync(1, "2026-12-22");
 
@@ -154,7 +154,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Put_ZmieniaWszystkiePolaOproczWlasciciela()
+    public async Task Put_ChangesAllFieldsExceptOwner()
     {
         var created = await AddAsync(10, "2026-12-22", "Przed");
         var transport = await api.CreateCategoryAsync("Transport");
@@ -174,7 +174,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Put_NieistniejacaKategoria_Zwraca400INicNieZmienia()
+    public async Task Put_UnknownCategory_Returns400AndChangesNothing()
     {
         var created = await AddAsync(10, "2026-12-22", "Przed");
 
@@ -186,21 +186,21 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Put_BrakWymaganychPol_Zwraca400()
+    public async Task Put_MissingRequiredFields_Returns400()
     {
         var created = await AddAsync(10, "2026-12-22");
         await AssertValidationErrorsAsync(await PutAsync(created.Id, new { }), "Amount", "CategoryId", "Date");
     }
 
     [Fact]
-    public async Task Put_NieistniejacaTransakcja_Zwraca404()
+    public async Task Put_UnknownTransaction_Returns404()
     {
         var response = await PutAsync(999999, new { categoryId = _categoryId, amount = 1, date = "2026-12-22" });
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
-    public async Task Delete_UsuwaTylkoWybranaTransakcje()
+    public async Task Delete_RemovesOnlySelectedTransaction()
     {
         var deleted = await AddAsync(1, "2026-12-22");
         var kept = await AddAsync(2, "2026-12-22");
@@ -212,7 +212,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Delete_NieistniejacaTransakcja_Zwraca404()
+    public async Task Delete_UnknownTransaction_Returns404()
     {
         var response = await api.Client.DeleteAsync($"{Url}/999999");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);

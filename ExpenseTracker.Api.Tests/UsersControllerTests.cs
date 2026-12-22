@@ -8,7 +8,7 @@ namespace ExpenseTracker.Api.Tests;
 public class UsersControllerTests(ApiFixture api)
 {
     [Fact]
-    public async Task Post_ZwracaUzytkownikaBezHasla()
+    public async Task Post_ReturnsUserWithoutPassword()
     {
         var response = await api.Client.PostAsJsonAsync("/api/users",
             new { email = "jan@example.com", username = "jan", passwordHash = "sekret" });
@@ -22,7 +22,7 @@ public class UsersControllerTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task GetPoId_ZwracaUzytkownikaBezHasla()
+    public async Task GetById_ReturnsUserWithoutPassword()
     {
         var id = await api.CreateUserAsync();
 
@@ -33,7 +33,7 @@ public class UsersControllerTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task GetLista_ZawieraUzytkownikaBezHasla()
+    public async Task GetAll_ContainsUserWithoutPassword()
     {
         var id = await api.CreateUserAsync();
 
@@ -44,7 +44,7 @@ public class UsersControllerTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task GetPoId_NieistniejacyUzytkownik_Zwraca404()
+    public async Task GetById_UnknownUser_Returns404()
     {
         var response = await api.Client.GetAsync("/api/users/999999");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);

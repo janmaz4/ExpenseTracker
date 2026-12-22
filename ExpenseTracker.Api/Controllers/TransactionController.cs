@@ -28,11 +28,11 @@ public class TransactionController : ControllerBase
     {
         if (!await _context.Users.AnyAsync(u => u.Id == request.UserId))
         {
-            ModelState.AddModelError(nameof(request.UserId), "Użytkownik nie istnieje.");
+            ModelState.AddModelError(nameof(request.UserId), "The user does not exist.");
         }
         if (!await _context.Category.AnyAsync(c => c.Id == request.CategoryId))
         {
-            ModelState.AddModelError(nameof(request.CategoryId), "Kategoria nie istnieje.");
+            ModelState.AddModelError(nameof(request.CategoryId), "The category does not exist.");
         }
         if (!ModelState.IsValid)
         {
@@ -69,7 +69,7 @@ public class TransactionController : ControllerBase
         }
         if (!await _context.Category.AnyAsync(c => c.Id == request.CategoryId))
         {
-            ModelState.AddModelError(nameof(request.CategoryId), "Kategoria nie istnieje.");
+            ModelState.AddModelError(nameof(request.CategoryId), "The category does not exist.");
             return ValidationProblem(ModelState);
         }
 
