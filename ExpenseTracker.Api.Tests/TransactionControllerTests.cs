@@ -16,7 +16,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _userId = await api.CreateUserAsync();
-        _categoryId = await api.CreateCategoryAsync();
+        _categoryId = await api.CreateCategoryAsync(_userId);
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -89,8 +89,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     {
         var mine = await AddAsync(1, "2026-12-22");
         var otherUserId = await api.CreateUserAsync();
-        var other = await PostAsync(new { userId = otherUserId, categoryId = _categoryId, amount = 1, date = "2026-12-22" });
-        other.EnsureSuccessStatusCode();
+        await api.CreateTransactionAsync(otherUserId, await api.CreateCategoryAsync(otherUserId));
 
         Assert.Equal([mine.Id], await GetIdsAsync());
     }
@@ -125,7 +124,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     [Fact]
     public async Task CategoryFilter_ReturnsOnlySelectedCategory()
     {
-        var transport = await api.CreateCategoryAsync("Transport");
+        var transport = await api.CreateCategoryAsync(_userId, "Transport");
         var food = await AddAsync(1, "2026-12-22");
         var ticket = await AddAsync(1, "2026-12-22", categoryId: transport);
 
@@ -136,7 +135,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     [Fact]
     public async Task CategoryFilter_CombinesWithOtherFilters()
     {
-        var transport = await api.CreateCategoryAsync("Transport");
+        var transport = await api.CreateCategoryAsync(_userId, "Transport");
         var expected = await AddAsync(50, "2026-12-22", categoryId: transport);
         await AddAsync(50, "2026-12-22");
         await AddAsync(5, "2026-12-22", categoryId: transport);
@@ -157,7 +156,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     public async Task Put_ChangesAllFieldsExceptOwner()
     {
         var created = await AddAsync(10, "2026-12-22", "Przed");
-        var transport = await api.CreateCategoryAsync("Transport");
+        var transport = await api.CreateCategoryAsync(_userId, "Transport");
         var otherUserId = await api.CreateUserAsync();
 
         var response = await PutAsync(created.Id, new
@@ -216,6 +215,23 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     {
         var response = await api.Client.DeleteAsync($"{Url}/999999");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Post_CategoryOfAnotherUser_Returns400()
+    {
+        var foreignCategory = await api.CreateCategoryAsync(await api.CreateUserAsync());
+        var response = await PostAsync(new { userId = _userId, categoryId = foreignCategory, amount = 1, date = "2026-12-22" });
+        await AssertValidationErrorsAsync(response, "CategoryId");
+    }
+
+    [Fact]
+    public async Task Put_CategoryOfAnotherUser_Returns400()
+    {
+        var created = await AddAsync(1, "2026-12-22");
+        var foreignCategory = await api.CreateCategoryAsync(await api.CreateUserAsync());
+        var response = await PutAsync(created.Id, new { categoryId = foreignCategory, amount = 1, date = "2026-12-22" });
+        await AssertValidationErrorsAsync(response, "CategoryId");
     }
 
     private Task<HttpResponseMessage> PutAsync(int id, object body) => api.Client.PutAsJsonAsync($"{Url}/{id}", body);

@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
-using System.Text.Json;
 using ExpenseTracker.Api.Dtos;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -66,11 +65,11 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         return (await response.Content.ReadFromJsonAsync<UserResponse>())!.Id;
     }
 
-    public async Task<int> CreateCategoryAsync(string name = "Jedzenie")
+    public async Task<int> CreateCategoryAsync(int userId, string name = "Food")
     {
-        var response = await Client.PostAsJsonAsync("/api/categories", new { name });
+        var response = await Client.PostAsJsonAsync("/api/categories", new { userId, name });
         response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        return (await response.Content.ReadFromJsonAsync<CategoryResponse>())!.Id;
     }
 
     public async Task<int> CreateTransactionAsync(int userId, int categoryId)

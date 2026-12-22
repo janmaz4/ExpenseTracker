@@ -87,20 +87,23 @@ public class UsersControllerTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task Delete_RemovesUserAndOnlyTheirTransactions()
+    public async Task Delete_RemovesUserAndOnlyTheirData()
     {
-        var categoryId = await api.CreateCategoryAsync();
         var deletedUser = await api.CreateUserAsync();
         var keptUser = await api.CreateUserAsync();
-        var deletedTransaction = await api.CreateTransactionAsync(deletedUser, categoryId);
-        var keptTransaction = await api.CreateTransactionAsync(keptUser, categoryId);
+        var deletedCategory = await api.CreateCategoryAsync(deletedUser);
+        var keptCategory = await api.CreateCategoryAsync(keptUser);
+        var deletedTransaction = await api.CreateTransactionAsync(deletedUser, deletedCategory);
+        var keptTransaction = await api.CreateTransactionAsync(keptUser, keptCategory);
 
         var response = await api.Client.DeleteAsync($"/api/users/{deletedUser}");
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, await GetStatusAsync($"/api/users/{deletedUser}"));
         Assert.Equal(HttpStatusCode.NotFound, await GetStatusAsync($"/api/transaction/{deletedTransaction}"));
+        Assert.Equal(HttpStatusCode.NotFound, await GetStatusAsync($"/api/categories/{deletedCategory}"));
         Assert.Equal(HttpStatusCode.OK, await GetStatusAsync($"/api/users/{keptUser}"));
+        Assert.Equal(HttpStatusCode.OK, await GetStatusAsync($"/api/categories/{keptCategory}"));
         Assert.Equal(HttpStatusCode.OK, await GetStatusAsync($"/api/transaction/{keptTransaction}"));
     }
 

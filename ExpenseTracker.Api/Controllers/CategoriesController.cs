@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Api.Controllers;
 
-/// <summary>Creates and reads transaction categories.</summary>
+/// <summary>Creates, reads, updates and deletes transaction categories. Each category belongs to one user.</summary>
 [ApiController]
 [Route("api/[controller]")]
 public class CategoriesController : ControllerBase
@@ -19,15 +19,22 @@ public class CategoriesController : ControllerBase
     }
 
     /// <summary>Adds a category.</summary>
-    /// <param name="category">Data for a new category.</param>
+    /// <param name="request">Data for a new category.</param>
     /// <response code="200">The saved category.</response>
-    /// <response code="400">The data is invalid.</response>
+    /// <response code="400">A required field is missing, or the user does not exist.</response>
     [HttpPost]
-    public async Task<IActionResult> AddCategory([FromBody] Category category)
+    public async Task<IActionResult> AddCategory([FromBody] CreateCategoryRequest request)
     {
+        if (!await _context.Users.AnyAsync(u => u.Id == request.UserId))
+        {
+            ModelState.AddModelError(nameof(request.UserId), "The user does not exist.");
+            return ValidationProblem(ModelState);
+        }
+
+        var category = new Category { UserId = request.UserId!.Value, Name = request.Name };
         _context.Category.Add(category);
         await _context.SaveChangesAsync();
-        return Ok(category);
+        return Ok(CategoryResponse.From(category));
     }
 
     /// <summary>Returns a single category.</summary>
@@ -42,16 +49,26 @@ public class CategoriesController : ControllerBase
         {
             return NotFound();
         }
-        return Ok(category);
+        return Ok(CategoryResponse.From(category));
     }
-    /// <summary>Returns all categories.</summary>
-    /// <param name="id">Not used.</param>
+    /// <summary>Returns the categories of all users.</summary>
     /// <response code="200">List of categories.</response>
     [HttpGet]
-    public async Task<IActionResult> GetCategories(int id)
+    public async Task<IActionResult> GetCategories()
     {
-        var categories = await _context.Category.ToListAsync();
-        return Ok(categories);
+        var categories = await _context.Category.AsNoTracking().ToListAsync();
+        return Ok(categories.Select(CategoryResponse.From));
+    }
+
+    /// <summary>Returns the categories of a user.</summary>
+    /// <remarks>The list is empty when the user has no categories or does not exist.</remarks>
+    /// <param name="userId">User ID.</param>
+    /// <response code="200">List of the user's categories.</response>
+    [HttpGet("user/{userId}")]
+    public async Task<IActionResult> GetCategoriesByUser(int userId)
+    {
+        var categories = await _context.Category.AsNoTracking().Where(c => c.UserId == userId).ToListAsync();
+        return Ok(categories.Select(CategoryResponse.From));
     }
 
     /// <summary>Renames a category.</summary>
@@ -70,7 +87,7 @@ public class CategoriesController : ControllerBase
         }
         category.Name = request.Name;
         await _context.SaveChangesAsync();
-        return Ok(category);
+        return Ok(CategoryResponse.From(category));
     }
 
     /// <summary>Permanently deletes a category that has no transactions.</summary>

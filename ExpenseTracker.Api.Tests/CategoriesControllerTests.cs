@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using ExpenseTracker.Api.Models;
+using ExpenseTracker.Api.Dtos;
 
 namespace ExpenseTracker.Api.Tests;
 
@@ -10,9 +10,9 @@ public class CategoriesControllerTests(ApiFixture api)
     [Fact]
     public async Task Post_SavesCategory()
     {
-        var id = await api.CreateCategoryAsync("Transport");
+        var id = await api.CreateCategoryAsync(await api.CreateUserAsync(), "Transport");
 
-        var category = await api.Client.GetFromJsonAsync<Category>($"/api/categories/{id}");
+        var category = await api.Client.GetFromJsonAsync<CategoryResponse>($"/api/categories/{id}");
 
         Assert.Equal("Transport", category!.Name);
     }
@@ -20,10 +20,10 @@ public class CategoriesControllerTests(ApiFixture api)
     [Fact]
     public async Task GetAll_ContainsAddedCategories()
     {
-        var first = await api.CreateCategoryAsync("Dom");
-        var second = await api.CreateCategoryAsync("Zdrowie");
+        var first = await api.CreateCategoryAsync(await api.CreateUserAsync(), "Dom");
+        var second = await api.CreateCategoryAsync(await api.CreateUserAsync(), "Zdrowie");
 
-        var categories = await api.Client.GetFromJsonAsync<List<Category>>("/api/categories");
+        var categories = await api.Client.GetFromJsonAsync<List<CategoryResponse>>("/api/categories");
 
         Assert.Contains(categories!, c => c.Id == first && c.Name == "Dom");
         Assert.Contains(categories!, c => c.Id == second && c.Name == "Zdrowie");
@@ -37,21 +37,49 @@ public class CategoriesControllerTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task GetByUser_ReturnsOnlyTheirCategories()
+    {
+        var firstUser = await api.CreateUserAsync();
+        var secondUser = await api.CreateUserAsync();
+        var first = await api.CreateCategoryAsync(firstUser, "Food");
+        await api.CreateCategoryAsync(secondUser, "Food");
+
+        var categories = await api.Client.GetFromJsonAsync<List<CategoryResponse>>($"/api/categories/user/{firstUser}");
+
+        Assert.Equal([new CategoryResponse(first, firstUser, "Food")], categories);
+    }
+
+    [Fact]
+    public async Task Post_UnknownUser_Returns400()
+    {
+        var response = await api.Client.PostAsJsonAsync("/api/categories", new { userId = 999999, name = "Food" });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Post_EmptyName_Returns400()
+    {
+        var userId = await api.CreateUserAsync();
+        var response = await api.Client.PostAsJsonAsync("/api/categories", new { userId, name = "" });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Put_RenamesCategory()
     {
-        var id = await api.CreateCategoryAsync("Before");
+        var id = await api.CreateCategoryAsync(await api.CreateUserAsync(), "Before");
 
         var response = await api.Client.PutAsJsonAsync($"/api/categories/{id}", new { name = "After" });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var saved = await api.Client.GetFromJsonAsync<Category>($"/api/categories/{id}");
+        var saved = await api.Client.GetFromJsonAsync<CategoryResponse>($"/api/categories/{id}");
         Assert.Equal("After", saved!.Name);
     }
 
     [Fact]
     public async Task Put_EmptyName_Returns400()
     {
-        var id = await api.CreateCategoryAsync();
+        var id = await api.CreateCategoryAsync(await api.CreateUserAsync());
         var response = await api.Client.PutAsJsonAsync($"/api/categories/{id}", new { name = "" });
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -66,7 +94,7 @@ public class CategoriesControllerTests(ApiFixture api)
     [Fact]
     public async Task Delete_RemovesUnusedCategory()
     {
-        var id = await api.CreateCategoryAsync();
+        var id = await api.CreateCategoryAsync(await api.CreateUserAsync());
 
         var response = await api.Client.DeleteAsync($"/api/categories/{id}");
 
@@ -77,8 +105,9 @@ public class CategoriesControllerTests(ApiFixture api)
     [Fact]
     public async Task Delete_CategoryInUse_Returns409AndKeepsIt()
     {
-        var id = await api.CreateCategoryAsync();
-        await api.CreateTransactionAsync(await api.CreateUserAsync(), id);
+        var userId = await api.CreateUserAsync();
+        var id = await api.CreateCategoryAsync(userId);
+        await api.CreateTransactionAsync(userId, id);
 
         var response = await api.Client.DeleteAsync($"/api/categories/{id}");
 

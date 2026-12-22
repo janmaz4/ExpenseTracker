@@ -74,16 +74,17 @@ public class UsersController : ControllerBase
         return Ok(UserResponse.From(user));
     }
 
-    /// <summary>Permanently deletes a user together with all their transactions.</summary>
+    /// <summary>Permanently deletes a user together with all their transactions and categories.</summary>
     /// <param name="id">User ID.</param>
     /// <response code="204">The user was deleted.</response>
     /// <response code="404">The user does not exist.</response>
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteUser(int id)
     {
-        // Both deletes succeed or neither does.
+        // Either everything is deleted or nothing is.
         await using var dbTransaction = await _context.Database.BeginTransactionAsync();
         await _context.Transactions.Where(t => t.UserId == id).ExecuteDeleteAsync();
+        await _context.Category.Where(c => c.UserId == id).ExecuteDeleteAsync();
         var deleted = await _context.Users.Where(u => u.Id == id).ExecuteDeleteAsync();
         await dbTransaction.CommitAsync();
         return deleted == 0 ? NotFound() : NoContent();

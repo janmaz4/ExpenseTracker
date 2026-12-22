@@ -8,7 +8,7 @@ namespace ExpenseTracker.Api.Dtos;
 /// <summary>Data for updating a transaction.</summary>
 public class UpdateTransactionRequest
 {
-    /// <summary>ID of an existing category.</summary>
+    /// <summary>ID of a category that belongs to the owner of the transaction.</summary>
     [Required]
     public int? CategoryId {get; set;}
     /// <summary>Transaction amount.</summary>

@@ -22,7 +22,7 @@ public class TransactionController : ControllerBase
     /// <remarks>The date is stored in UTC. A date without a time zone is treated as UTC.</remarks>
     /// <param name="request">Data for a new transaction.</param>
     /// <response code="200">The saved transaction.</response>
-    /// <response code="400">A required field is missing, or the user or category does not exist.</response>
+    /// <response code="400">A required field is missing, the user does not exist, or the category does not belong to the user.</response>
     [HttpPost]
     public async Task<IActionResult> AddTransaction([FromBody] CreateTransactionRequest request)
     {
@@ -30,9 +30,9 @@ public class TransactionController : ControllerBase
         {
             ModelState.AddModelError(nameof(request.UserId), "The user does not exist.");
         }
-        if (!await _context.Category.AnyAsync(c => c.Id == request.CategoryId))
+        else if (!await _context.Category.AnyAsync(c => c.Id == request.CategoryId && c.UserId == request.UserId))
         {
-            ModelState.AddModelError(nameof(request.CategoryId), "The category does not exist.");
+            ModelState.AddModelError(nameof(request.CategoryId), "The category does not exist or belongs to another user.");
         }
         if (!ModelState.IsValid)
         {
@@ -57,7 +57,7 @@ public class TransactionController : ControllerBase
     /// <param name="id">Transaction ID.</param>
     /// <param name="request">New transaction data.</param>
     /// <response code="200">The updated transaction.</response>
-    /// <response code="400">A required field is missing, or the category does not exist.</response>
+    /// <response code="400">A required field is missing, or the category does not belong to the owner of the transaction.</response>
     /// <response code="404">The transaction does not exist.</response>
     [HttpPut("{id}")]
     public async Task<IActionResult> UpdateTransaction(int id, [FromBody] UpdateTransactionRequest request)
@@ -67,9 +67,9 @@ public class TransactionController : ControllerBase
         {
             return NotFound();
         }
-        if (!await _context.Category.AnyAsync(c => c.Id == request.CategoryId))
+        if (!await _context.Category.AnyAsync(c => c.Id == request.CategoryId && c.UserId == transaction.UserId))
         {
-            ModelState.AddModelError(nameof(request.CategoryId), "The category does not exist.");
+            ModelState.AddModelError(nameof(request.CategoryId), "The category does not exist or belongs to another user.");
             return ValidationProblem(ModelState);
         }
 
