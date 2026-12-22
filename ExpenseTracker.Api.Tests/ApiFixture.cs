@@ -73,6 +73,14 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
     }
 
+    public async Task<int> CreateTransactionAsync(int userId, int categoryId)
+    {
+        var response = await Client.PostAsJsonAsync("/api/transaction",
+            new { userId, categoryId, amount = 1, date = "2026-12-22" });
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<TransactionResponse>())!.Id;
+    }
+
     private static void Run(string program, params string[] args)
     {
         // Output is not redirected: the server inherits it from pg_ctl, so reading it would never finish.

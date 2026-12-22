@@ -53,4 +53,39 @@ public class UsersController : ControllerBase
         var users = await _context.Users.ToListAsync();
         return Ok(users.Select(UserResponse.From));
     }
+
+    /// <summary>Updates the email and username of a user.</summary>
+    /// <param name="id">User ID.</param>
+    /// <param name="request">New user data.</param>
+    /// <response code="200">The updated user.</response>
+    /// <response code="400">A required field is missing or empty.</response>
+    /// <response code="404">The user does not exist.</response>
+    [HttpPut("{id}")]
+    public async Task<IActionResult> UpdateUser(int id, [FromBody] UpdateUserRequest request)
+    {
+        var user = await _context.Users.FindAsync(id);
+        if(user == null)
+        {
+            return NotFound();
+        }
+        user.Email = request.Email;
+        user.Username = request.Username;
+        await _context.SaveChangesAsync();
+        return Ok(UserResponse.From(user));
+    }
+
+    /// <summary>Permanently deletes a user together with all their transactions.</summary>
+    /// <param name="id">User ID.</param>
+    /// <response code="204">The user was deleted.</response>
+    /// <response code="404">The user does not exist.</response>
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> DeleteUser(int id)
+    {
+        // Both deletes succeed or neither does.
+        await using var dbTransaction = await _context.Database.BeginTransactionAsync();
+        await _context.Transactions.Where(t => t.UserId == id).ExecuteDeleteAsync();
+        var deleted = await _context.Users.Where(u => u.Id == id).ExecuteDeleteAsync();
+        await dbTransaction.CommitAsync();
+        return deleted == 0 ? NotFound() : NoContent();
+    }
 }

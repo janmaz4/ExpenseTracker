@@ -55,4 +55,61 @@ public class UsersControllerTests(ApiFixture api)
         Assert.DoesNotContain("password", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("sekret", json);
     }
+
+    [Fact]
+    public async Task Put_UpdatesUserWithoutExposingPassword()
+    {
+        var id = await api.CreateUserAsync();
+
+        var response = await api.Client.PutAsJsonAsync($"/api/users/{id}",
+            new { email = "new@example.com", username = "new" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        AssertNoPassword(await response.Content.ReadAsStringAsync());
+        var saved = await api.Client.GetFromJsonAsync<UserResponse>($"/api/users/{id}");
+        Assert.Equal("new@example.com", saved!.Email);
+        Assert.Equal("new", saved.Username);
+    }
+
+    [Fact]
+    public async Task Put_EmptyFields_Returns400()
+    {
+        var id = await api.CreateUserAsync();
+        var response = await api.Client.PutAsJsonAsync($"/api/users/{id}", new { email = "", username = "" });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Put_UnknownUser_Returns404()
+    {
+        var response = await api.Client.PutAsJsonAsync("/api/users/999999", new { email = "a@example.com", username = "a" });
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_RemovesUserAndOnlyTheirTransactions()
+    {
+        var categoryId = await api.CreateCategoryAsync();
+        var deletedUser = await api.CreateUserAsync();
+        var keptUser = await api.CreateUserAsync();
+        var deletedTransaction = await api.CreateTransactionAsync(deletedUser, categoryId);
+        var keptTransaction = await api.CreateTransactionAsync(keptUser, categoryId);
+
+        var response = await api.Client.DeleteAsync($"/api/users/{deletedUser}");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, await GetStatusAsync($"/api/users/{deletedUser}"));
+        Assert.Equal(HttpStatusCode.NotFound, await GetStatusAsync($"/api/transaction/{deletedTransaction}"));
+        Assert.Equal(HttpStatusCode.OK, await GetStatusAsync($"/api/users/{keptUser}"));
+        Assert.Equal(HttpStatusCode.OK, await GetStatusAsync($"/api/transaction/{keptTransaction}"));
+    }
+
+    [Fact]
+    public async Task Delete_UnknownUser_Returns404()
+    {
+        var response = await api.Client.DeleteAsync("/api/users/999999");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    private async Task<HttpStatusCode> GetStatusAsync(string url) => (await api.Client.GetAsync(url)).StatusCode;
 }
