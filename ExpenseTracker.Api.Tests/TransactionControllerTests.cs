@@ -236,7 +236,7 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
 
     private Task<HttpResponseMessage> PutAsync(int id, object body) => api.Client.PutAsJsonAsync($"{Url}/{id}", body);
 
-    private Task<HttpResponseMessage> PostAsync(object body) => api.Client.PostAsJsonAsync(Url, body);
+    private Task<HttpResponseMessage> PostAsync(object body) => api.Client.PostAsJsonAsync($"{Url}/manual", body);
 
     private async Task<TransactionResponse> AddAsync(decimal amount, string date, string description = "", int? categoryId = null)
     {

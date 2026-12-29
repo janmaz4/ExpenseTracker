@@ -19,12 +19,18 @@ public class UsersController : ControllerBase
     }
 
     /// <summary>Adds a user.</summary>
-    /// <param name="user">Data for a new user.</param>
+    /// <param name="request">Data for a new user.</param>
     /// <response code="200">The saved user.</response>
     /// <response code="400">The data is invalid.</response>
     [HttpPost]
-    public async Task<IActionResult> AddUser([FromBody] User user)
+    public async Task<IActionResult> AddUser([FromBody] CreateUserRequest request)
     {
+        var user = new User
+        {
+            Email = request.Email,
+            Username = request.Username,
+            PasswordHash = request.PasswordHash
+        };
         _context.Users.Add(user);
         await _context.SaveChangesAsync();
         return Ok(UserResponse.From(user));

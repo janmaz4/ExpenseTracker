@@ -123,17 +123,12 @@ namespace ExpenseTracker.Api.Migrations
                         .HasForeignKey("CategoryId");
 
                     b.HasOne("ExpenseTracker.Api.Models.User", "User")
-                        .WithMany("Transactions")
+                        .WithMany()
                         .HasForeignKey("UserId");
 
                     b.Navigation("Category");
 
                     b.Navigation("User");
-                });
-
-            modelBuilder.Entity("ExpenseTracker.Api.Models.User", b =>
-                {
-                    b.Navigation("Transactions");
                 });
 #pragma warning restore 612, 618
         }

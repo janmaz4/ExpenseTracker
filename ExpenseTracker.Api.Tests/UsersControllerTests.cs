@@ -22,6 +22,24 @@ public class UsersControllerTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Post_IgnoresIdAndTransactions()
+    {
+        var response = await api.Client.PostAsJsonAsync("/api/users", new
+        {
+            id = 888888,
+            email = "jan@example.com",
+            username = "jan",
+            passwordHash = "sekret",
+            transactions = new[] { new { amount = 10, date = "2026-12-22T10:00:00Z", description = "Food" } }
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var user = await response.Content.ReadFromJsonAsync<UserResponse>();
+        Assert.NotEqual(888888, user!.Id);
+        Assert.Equal("[]", await api.Client.GetStringAsync($"/api/transaction/user/{user.Id}"));
+    }
+
+    [Fact]
     public async Task GetById_ReturnsUserWithoutPassword()
     {
         var id = await api.CreateUserAsync();

@@ -4,13 +4,9 @@ using ExpenseTracker.Api.Models;
 namespace ExpenseTracker.Api.Dtos;
 
 // Fields are nullable so that [Required] rejects missing values instead of defaulting to 0 or 0001-01-01.
-// Updates do not accept UserId because a transaction never changes its owner.
-/// <summary>Data for updating a transaction.</summary>
-public class UpdateTransactionRequest
+/// <summary>Data shared by new and updated transactions.</summary>
+public abstract class TransactionRequest
 {
-    /// <summary>ID of a category that belongs to the owner of the transaction.</summary>
-    [Required]
-    public int? CategoryId {get; set;}
     /// <summary>Transaction amount.</summary>
     [Required]
     public decimal? Amount {get; set;}
@@ -21,12 +17,29 @@ public class UpdateTransactionRequest
     public string Description {get; set;} = string.Empty;
 }
 
-/// <summary>Data for a new transaction.</summary>
-public class CreateTransactionRequest : UpdateTransactionRequest
+// Does not accept UserId because a transaction never changes its owner.
+/// <summary>Data for updating a transaction.</summary>
+public class UpdateTransactionRequest : TransactionRequest
+{
+    /// <summary>ID of a category that belongs to the owner of the transaction.</summary>
+    [Required]
+    public int? CategoryId {get; set;}
+}
+
+/// <summary>Data for a new transaction. AI chooses its category from the description.</summary>
+public class CreateTransactionRequest : TransactionRequest
 {
     /// <summary>ID of an existing user who owns the transaction.</summary>
     [Required]
     public int? UserId {get; set;}
+}
+
+/// <summary>Data for a new transaction whose category was chosen by the user.</summary>
+public class CreateManualTransactionRequest : CreateTransactionRequest
+{
+    /// <summary>ID of a category that belongs to the user.</summary>
+    [Required]
+    public int? CategoryId {get; set;}
 }
 
 /// <summary>A transaction returned by the API.</summary>

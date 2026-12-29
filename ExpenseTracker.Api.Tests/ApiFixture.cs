@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
 using ExpenseTracker.Api.Dtos;
+using ExpenseTracker.Api.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,7 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
     private bool _started;
 
     public HttpClient Client { get; private set; } = null!;
+    public FakeAi Ai { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -28,8 +30,13 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:DefaultConnection"] =
-                $"Host=127.0.0.1;Port={_port};Database=expensetracker_test;Username=postgres"
+                $"Host=127.0.0.1;Port={_port};Database=expensetracker_test;Username=postgres",
+            ["Ai:BaseUrl"] = "http://ai.test",
+            ["Ai:Token"] = "test-token"
         }));
+        // Tests never call the real AI service.
+        builder.ConfigureServices(services =>
+            services.AddHttpClient<TransactionClassifier>().ConfigurePrimaryHttpMessageHandler(() => Ai));
     }
 
     public async Task InitializeAsync()
@@ -74,7 +81,7 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
 
     public async Task<int> CreateTransactionAsync(int userId, int categoryId)
     {
-        var response = await Client.PostAsJsonAsync("/api/transaction",
+        var response = await Client.PostAsJsonAsync("/api/transaction/manual",
             new { userId, categoryId, amount = 1, date = "2026-12-22" });
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<TransactionResponse>())!.Id;

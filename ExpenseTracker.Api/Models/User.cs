@@ -13,7 +13,4 @@ public class User
     public string Username {get; set;} = string.Empty;
     /// <summary>Account creation date in UTC.</summary>
     public DateTime CreatedAt {get; set; } = DateTime.UtcNow;
-
-    /// <summary>The user's transactions.</summary>
-    public ICollection<Transaction> Transactions {get; set; } = new List<Transaction>();
 }
