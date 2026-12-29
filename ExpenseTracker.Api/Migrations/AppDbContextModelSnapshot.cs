@@ -34,7 +34,12 @@ namespace ExpenseTracker.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("Category");
                 });
@@ -100,6 +105,17 @@ namespace ExpenseTracker.Api.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("ExpenseTracker.Api.Models.Category", b =>
+                {
+                    b.HasOne("ExpenseTracker.Api.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("ExpenseTracker.Api.Models.Transaction", b =>
                 {
                     b.HasOne("ExpenseTracker.Api.Models.Category", "Category")
@@ -107,17 +123,12 @@ namespace ExpenseTracker.Api.Migrations
                         .HasForeignKey("CategoryId");
 
                     b.HasOne("ExpenseTracker.Api.Models.User", "User")
-                        .WithMany("Transactions")
+                        .WithMany()
                         .HasForeignKey("UserId");
 
                     b.Navigation("Category");
 
                     b.Navigation("User");
-                });
-
-            modelBuilder.Entity("ExpenseTracker.Api.Models.User", b =>
-                {
-                    b.Navigation("Transactions");
                 });
 #pragma warning restore 612, 618
         }
