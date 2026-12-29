@@ -9,16 +9,16 @@ namespace ExpenseTracker.Api.Tests;
 [Collection("Api")]
 public class TransactionClassificationTests(ApiFixture api) : IAsyncLifetime
 {
-    private int _userId;
+    private HttpClient _user = null!;
     private readonly Dictionary<string, int> _categories = [];
 
     public async Task InitializeAsync()
     {
         api.Ai.Reset();
-        _userId = await api.CreateUserAsync();
+        _user = await api.CreateUserAsync();
         foreach (var name in new[] { "Food", "Transport", "Bills" })
         {
-            _categories[name] = await api.CreateCategoryAsync(_userId, name);
+            _categories[name] = await ApiFixture.CreateCategoryAsync(_user, name);
         }
     }
 
@@ -90,21 +90,17 @@ public class TransactionClassificationTests(ApiFixture api) : IAsyncLifetime
     [Fact]
     public async Task FewerThanThreeDifferentCategories_Returns400WithoutAskingAi()
     {
-        var userId = await api.CreateUserAsync();
+        var user = await api.CreateUserAsync();
         foreach (var name in new[] { "Food", "Food", "Transport" })
         {
-            await api.CreateCategoryAsync(userId, name);
+            await ApiFixture.CreateCategoryAsync(user, name);
         }
-        await AssertErrorAsync(await PostAsync(userId: userId), "Categories");
+        await AssertErrorAsync(await PostAsync(user), "Categories");
     }
 
     [Fact]
     public async Task MissingDescription_Returns400WithoutAskingAi() =>
         await AssertErrorAsync(await PostAsync(description: " "), "Description");
-
-    [Fact]
-    public async Task UnknownUser_Returns400WithoutAskingAi() =>
-        await AssertErrorAsync(await PostAsync(userId: 999999), "UserId");
 
     [Fact]
     public async Task GivenCategory_IsIgnored()
@@ -122,17 +118,17 @@ public class TransactionClassificationTests(ApiFixture api) : IAsyncLifetime
         Assert.Empty(api.Ai.Requests);
     }
 
-    private Task<HttpResponseMessage> PostAsync(int? userId = null, string description = "Uber", int? categoryId = null,
+    private Task<HttpResponseMessage> PostAsync(HttpClient? user = null, string description = "Uber", int? categoryId = null,
         string url = "/api/transaction") =>
-        api.Client.PostAsJsonAsync(url,
-            new { userId = userId ?? _userId, categoryId, amount = 20, date = "2026-12-29", description });
+        (user ?? _user).PostAsJsonAsync(url,
+            new { categoryId, amount = 20, date = "2026-12-29", description });
 
     private async Task AssertSavedAsync(HttpResponseMessage response, string category)
     {
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var created = await response.Content.ReadFromJsonAsync<TransactionResponse>();
         Assert.Equal(_categories[category], created!.CategoryId);
-        Assert.Equal(created, await api.Client.GetFromJsonAsync<TransactionResponse>($"/api/transaction/{created.Id}"));
+        Assert.Equal(created, await _user.GetFromJsonAsync<TransactionResponse>($"/api/transaction/{created.Id}"));
     }
 
     private async Task AssertNotSavedAsync(HttpResponseMessage response, HttpStatusCode expected)
@@ -142,7 +138,7 @@ public class TransactionClassificationTests(ApiFixture api) : IAsyncLifetime
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
         var offered = problem.GetProperty("categories").Deserialize<List<CategoryResponse>>(JsonSerializerOptions.Web)!;
         Assert.Equal(_categories, offered.ToDictionary(c => c.Name, c => c.Id));
-        Assert.Empty((await api.Client.GetFromJsonAsync<List<TransactionResponse>>($"/api/transaction/user/{_userId}"))!);
+        Assert.Empty((await _user.GetFromJsonAsync<List<TransactionResponse>>($"/api/transaction"))!);
     }
 
     private async Task AssertErrorAsync(HttpResponseMessage response, string field)

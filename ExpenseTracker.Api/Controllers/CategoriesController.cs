@@ -1,39 +1,26 @@
 using Microsoft.AspNetCore.Mvc;
 using ExpenseTracker.Api.Dtos;
 using ExpenseTracker.Api.Models;
+using ExpenseTracker.Api.Auth;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Api.Controllers;
 
-/// <summary>Creates, reads, updates and deletes transaction categories. Each category belongs to one user.</summary>
+/// <summary>Creates, reads, updates and deletes the transaction categories of the logged-in user.</summary>
 [ApiController]
 [Route("api/[controller]")]
-public class CategoriesController : ControllerBase
+public class CategoriesController(AppDbContext context) : ControllerBase
 {
-    private readonly AppDbContext _context;
-
-    /// <summary>Creates the controller with the given database context.</summary>
-    public CategoriesController(AppDbContext context)
-    {
-        _context = context;
-    }
-
     /// <summary>Adds a category.</summary>
     /// <param name="request">Data for a new category.</param>
     /// <response code="200">The saved category.</response>
-    /// <response code="400">A required field is missing, or the user does not exist.</response>
+    /// <response code="400">The name is missing or empty.</response>
     [HttpPost]
-    public async Task<IActionResult> AddCategory([FromBody] CreateCategoryRequest request)
+    public async Task<IActionResult> AddCategory([FromBody] CategoryRequest request)
     {
-        if (!await _context.Users.AnyAsync(u => u.Id == request.UserId))
-        {
-            ModelState.AddModelError(nameof(request.UserId), "The user does not exist.");
-            return ValidationProblem(ModelState);
-        }
-
-        var category = new Category { UserId = request.UserId!.Value, Name = request.Name };
-        _context.Category.Add(category);
-        await _context.SaveChangesAsync();
+        var category = new Category { UserId = User.GetUserId(), Name = request.Name };
+        context.Category.Add(category);
+        await context.SaveChangesAsync();
         return Ok(CategoryResponse.From(category));
     }
 
@@ -44,30 +31,21 @@ public class CategoriesController : ControllerBase
     [HttpGet("{id}")]
     public async Task<IActionResult> GetCategory(int id)
     {
-        var category = await _context.Category.FindAsync(id);
-        if(category == null)
+        var category = await FindOwnAsync(id);
+        if (category == null)
         {
             return NotFound();
         }
         return Ok(CategoryResponse.From(category));
     }
-    /// <summary>Returns the categories of all users.</summary>
+
+    /// <summary>Returns all categories of the logged-in user.</summary>
     /// <response code="200">List of categories.</response>
     [HttpGet]
     public async Task<IActionResult> GetCategories()
     {
-        var categories = await _context.Category.AsNoTracking().ToListAsync();
-        return Ok(categories.Select(CategoryResponse.From));
-    }
-
-    /// <summary>Returns the categories of a user.</summary>
-    /// <remarks>The list is empty when the user has no categories or does not exist.</remarks>
-    /// <param name="userId">User ID.</param>
-    /// <response code="200">List of the user's categories.</response>
-    [HttpGet("user/{userId}")]
-    public async Task<IActionResult> GetCategoriesByUser(int userId)
-    {
-        var categories = await _context.Category.AsNoTracking().Where(c => c.UserId == userId).ToListAsync();
+        var userId = User.GetUserId();
+        var categories = await context.Category.AsNoTracking().Where(c => c.UserId == userId).ToListAsync();
         return Ok(categories.Select(CategoryResponse.From));
     }
 
@@ -78,15 +56,15 @@ public class CategoriesController : ControllerBase
     /// <response code="400">The name is missing or empty.</response>
     /// <response code="404">The category does not exist.</response>
     [HttpPut("{id}")]
-    public async Task<IActionResult> UpdateCategory(int id, [FromBody] UpdateCategoryRequest request)
+    public async Task<IActionResult> UpdateCategory(int id, [FromBody] CategoryRequest request)
     {
-        var category = await _context.Category.FindAsync(id);
-        if(category == null)
+        var category = await FindOwnAsync(id);
+        if (category == null)
         {
             return NotFound();
         }
         category.Name = request.Name;
-        await _context.SaveChangesAsync();
+        await context.SaveChangesAsync();
         return Ok(CategoryResponse.From(category));
     }
 
@@ -98,18 +76,25 @@ public class CategoriesController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteCategory(int id)
     {
-        var category = await _context.Category.FindAsync(id);
-        if(category == null)
+        var category = await FindOwnAsync(id);
+        if (category == null)
         {
             return NotFound();
         }
-        if (await _context.Transactions.AnyAsync(t => t.CategoryId == id))
+        if (await context.Transactions.AnyAsync(t => t.CategoryId == id))
         {
             return Problem(statusCode: StatusCodes.Status409Conflict,
                 detail: "The category is used by transactions and cannot be deleted.");
         }
-        _context.Category.Remove(category);
-        await _context.SaveChangesAsync();
+        context.Category.Remove(category);
+        await context.SaveChangesAsync();
         return NoContent();
+    }
+
+    // Returns null also for a category of another user, so that its existence is not revealed.
+    private Task<Category?> FindOwnAsync(int id)
+    {
+        var userId = User.GetUserId();
+        return context.Category.FirstOrDefaultAsync(c => c.Id == id && c.UserId == userId);
     }
 }
