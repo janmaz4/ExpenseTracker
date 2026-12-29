@@ -123,18 +123,36 @@ public class TransactionController(AppDbContext context, TransactionClassifier c
     /// <summary>Returns the transactions of the logged-in user, optionally filtered.</summary>
     /// <remarks>Filters can be combined. The list is empty when nothing matches.</remarks>
     /// <param name="date">Day of the transaction, in UTC.</param>
+    /// <param name="from">First day of the period, in UTC.</param>
+    /// <param name="to">Last day of the period, in UTC, inclusive.</param>
     /// <param name="min">Minimum amount, inclusive.</param>
     /// <param name="max">Maximum amount, inclusive.</param>
     /// <param name="categoryId">Category ID.</param>
     /// <response code="200">List of matching transactions.</response>
     [HttpGet]
-    public async Task<IActionResult> GetTransactions([FromQuery] DateTime? date,
+    public async Task<IActionResult> GetTransactions([FromQuery] DateTime? date, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to,
         [FromQuery] int? min, [FromQuery] int? max, [FromQuery] int? categoryId)
     {
         var userId = User.GetUserId();
         var query = context.Transactions.AsNoTracking().Where(t => t.UserId == userId);
+        query = FilterByPeriod(query, from, to);
         var transactions = await Filter(query, date, min, max, categoryId).ToListAsync();
         return Ok(transactions.Select(TransactionResponse.From));
+    }
+
+    private static IQueryable<Transaction> FilterByPeriod(IQueryable<Transaction> query, DateOnly? from, DateOnly? to)
+    {
+        if (from.HasValue)
+        {
+            var start = from.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            query = query.Where(t => t.Date >= start);
+        }
+        if (to.HasValue && to < DateOnly.MaxValue)
+        {
+            var end = to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            query = query.Where(t => t.Date < end);
+        }
+        return query;
     }
 
     private static IQueryable<Transaction> Filter(IQueryable<Transaction> query, DateTime? date, int? min, int? max, int? categoryId)
