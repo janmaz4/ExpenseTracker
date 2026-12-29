@@ -75,6 +75,30 @@ public class CategoriesControllerTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Colors_AreUniqueByDefaultAndCanBeChanged()
+    {
+        var id = await ApiFixture.CreateCategoryAsync(_user, "Food");
+        await ApiFixture.CreateCategoryAsync(_user, "Transport");
+        var colors = (await _user.GetFromJsonAsync<List<CategoryResponse>>("/api/categories"))!.Select(c => c.Color).ToList();
+        Assert.Equal(2, colors.Distinct().Count());
+
+        await _user.PutAsJsonAsync($"/api/categories/{id}", new { name = "Food", color = "#ABCDEF" });
+        await _user.PutAsJsonAsync($"/api/categories/{id}", new { name = "Groceries" });
+
+        var saved = await _user.GetFromJsonAsync<CategoryResponse>($"/api/categories/{id}");
+        Assert.Equal(("Groceries", "#abcdef"), (saved!.Name, saved.Color));
+    }
+
+    [Theory]
+    [InlineData("red")]
+    [InlineData("#12345")]
+    public async Task Post_InvalidColor_Returns400(string color)
+    {
+        var response = await _user.PostAsJsonAsync("/api/categories", new { name = "Food", color });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Put_EmptyName_Returns400()
     {
         var id = await ApiFixture.CreateCategoryAsync(_user);

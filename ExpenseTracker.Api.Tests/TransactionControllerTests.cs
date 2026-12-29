@@ -112,6 +112,22 @@ public class TransactionControllerTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData("?from=2026-12-22&to=2026-12-23", new[] { 2, 3 })]
+    [InlineData("?from=2026-12-23", new[] { 3, 4 })]
+    [InlineData("?to=2026-12-21", new[] { 1 })]
+    public async Task PeriodFilter_IncludesWholeFirstAndLastDay(string query, int[] expected)
+    {
+        await AddAsync(1, "2026-12-21T23:59:59Z");
+        await AddAsync(2, "2026-12-22T00:00:00Z");
+        await AddAsync(3, "2026-12-23T23:59:59Z");
+        await AddAsync(4, "2026-12-24T00:00:00Z");
+
+        var transactions = await GetForUserAsync(query);
+
+        Assert.Equal(expected, transactions.Select(t => (int)t.Amount).Order());
+    }
+
+    [Theory]
     [InlineData("?min=20", new[] { 20, 30 })]
     [InlineData("?max=20", new[] { 10, 20 })]
     [InlineData("?min=15&max=25", new[] { 20 })]

@@ -14,11 +14,14 @@ public class CategoriesController(AppDbContext context) : ControllerBase
     /// <summary>Adds a category.</summary>
     /// <param name="request">Data for a new category.</param>
     /// <response code="200">The saved category.</response>
-    /// <response code="400">The name is missing or empty.</response>
+    /// <response code="400">The name is missing or empty, or the color is invalid.</response>
     [HttpPost]
     public async Task<IActionResult> AddCategory([FromBody] CategoryRequest request)
     {
-        var category = new Category { UserId = User.GetUserId(), Name = request.Name };
+        var userId = User.GetUserId();
+        var color = request.Color ?? CategoryColors.PickUnused(
+            await context.Category.Where(c => c.UserId == userId).Select(c => c.Color).ToListAsync());
+        var category = new Category { UserId = userId, Name = request.Name, Color = color.ToLowerInvariant() };
         context.Category.Add(category);
         await context.SaveChangesAsync();
         return Ok(CategoryResponse.From(category));
@@ -45,15 +48,15 @@ public class CategoriesController(AppDbContext context) : ControllerBase
     public async Task<IActionResult> GetCategories()
     {
         var userId = User.GetUserId();
-        var categories = await context.Category.AsNoTracking().Where(c => c.UserId == userId).ToListAsync();
+        var categories = await context.Category.AsNoTracking().Where(c => c.UserId == userId).OrderBy(c => c.Id).ToListAsync();
         return Ok(categories.Select(CategoryResponse.From));
     }
 
-    /// <summary>Renames a category.</summary>
+    /// <summary>Changes the name and color of a category.</summary>
     /// <param name="id">Category ID.</param>
     /// <param name="request">New category data.</param>
     /// <response code="200">The updated category.</response>
-    /// <response code="400">The name is missing or empty.</response>
+    /// <response code="400">The name is missing or empty, or the color is invalid.</response>
     /// <response code="404">The category does not exist.</response>
     [HttpPut("{id}")]
     public async Task<IActionResult> UpdateCategory(int id, [FromBody] CategoryRequest request)
@@ -64,6 +67,7 @@ public class CategoriesController(AppDbContext context) : ControllerBase
             return NotFound();
         }
         category.Name = request.Name;
+        category.Color = request.Color?.ToLowerInvariant() ?? category.Color;
         await context.SaveChangesAsync();
         return Ok(CategoryResponse.From(category));
     }

@@ -11,4 +11,6 @@ public class Category
     public User? User {get; set; } = null;
     /// <summary>Category name.</summary>
     public string Name {get; set; } = string.Empty;
+    /// <summary>Color on charts, as <c>#rrggbb</c>.</summary>
+    public string Color {get; set; } = string.Empty;
 }
