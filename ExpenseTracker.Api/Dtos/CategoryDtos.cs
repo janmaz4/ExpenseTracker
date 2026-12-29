@@ -3,21 +3,13 @@ using ExpenseTracker.Api.Models;
 
 namespace ExpenseTracker.Api.Dtos;
 
-// Updates do not accept UserId because a category never changes its owner.
-/// <summary>Data for updating a category.</summary>
-public class UpdateCategoryRequest
+// Does not accept UserId: the owner is always the logged-in user.
+/// <summary>Data for a new or renamed category.</summary>
+public class CategoryRequest
 {
     /// <summary>Category name.</summary>
     [Required]
     public string Name {get; set;} = string.Empty;
-}
-
-/// <summary>Data for a new category.</summary>
-public class CreateCategoryRequest : UpdateCategoryRequest
-{
-    /// <summary>ID of an existing user who owns the category.</summary>
-    [Required]
-    public int? UserId {get; set;}
 }
 
 /// <summary>A category returned by the API.</summary>

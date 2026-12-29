@@ -1,98 +1,63 @@
 using Microsoft.AspNetCore.Mvc;
 using ExpenseTracker.Api.Dtos;
-using ExpenseTracker.Api.Models;
+using ExpenseTracker.Api.Auth;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Api.Controllers;
 
-/// <summary>Creates and reads users. Responses never include the password hash.</summary>
+/// <summary>Reads, updates and deletes the logged-in user's account. Responses never include the password hash.</summary>
 [ApiController]
-[Route("api/[controller]")]
-public class UsersController : ControllerBase
+[Route("api/[controller]/me")]
+public class UsersController(AppDbContext context) : ControllerBase
 {
-    private readonly AppDbContext _context;
-
-    /// <summary>Creates the controller with the given database context.</summary>
-    public UsersController(AppDbContext context)
-    {
-        _context = context;
-    }
-
-    /// <summary>Adds a user.</summary>
-    /// <param name="request">Data for a new user.</param>
-    /// <response code="200">The saved user.</response>
-    /// <response code="400">The data is invalid.</response>
-    [HttpPost]
-    public async Task<IActionResult> AddUser([FromBody] CreateUserRequest request)
-    {
-        var user = new User
-        {
-            Email = request.Email,
-            Username = request.Username,
-            PasswordHash = request.PasswordHash
-        };
-        _context.Users.Add(user);
-        await _context.SaveChangesAsync();
-        return Ok(UserResponse.From(user));
-    }
-
-    /// <summary>Returns a single user.</summary>
-    /// <param name="id">User ID.</param>
-    /// <response code="200">The requested user.</response>
-    /// <response code="404">The user does not exist.</response>
-    [HttpGet("{id}")]
-    public async Task<IActionResult> GetUser(int id)
-    {
-        var user = await _context.Users.FindAsync(id);
-        if(user == null)
-        {
-            return NotFound();
-        }
-        return Ok(UserResponse.From(user));
-    }
-    /// <summary>Returns all users.</summary>
-    /// <param name="id">Not used.</param>
-    /// <response code="200">List of users.</response>
+    /// <summary>Returns the logged-in user.</summary>
+    /// <response code="200">The user.</response>
     [HttpGet]
-    public async Task<IActionResult> GetUsers(int id)
+    public async Task<IActionResult> GetMe()
     {
-        var users = await _context.Users.ToListAsync();
-        return Ok(users.Select(UserResponse.From));
+        var userId = User.GetUserId();
+        return Ok(UserResponse.From(await context.Users.AsNoTracking().FirstAsync(u => u.Id == userId)));
     }
 
-    /// <summary>Updates the email and username of a user.</summary>
-    /// <param name="id">User ID.</param>
+    /// <summary>Updates the email and username of the logged-in user.</summary>
     /// <param name="request">New user data.</param>
     /// <response code="200">The updated user.</response>
-    /// <response code="400">A required field is missing or empty.</response>
-    /// <response code="404">The user does not exist.</response>
-    [HttpPut("{id}")]
-    public async Task<IActionResult> UpdateUser(int id, [FromBody] UpdateUserRequest request)
+    /// <response code="400">A required field is missing or invalid.</response>
+    /// <response code="409">The email is already taken.</response>
+    [HttpPut]
+    public async Task<IActionResult> UpdateMe([FromBody] UpdateUserRequest request)
     {
-        var user = await _context.Users.FindAsync(id);
-        if(user == null)
+        var userId = User.GetUserId();
+        var user = await context.Users.FirstAsync(u => u.Id == userId);
+        var email = Models.User.NormalizeEmail(request.Email);
+        if (email != user.Email)
         {
-            return NotFound();
+            user.Email = email;
+            user.EmailConfirmed = false;
+            // A code sent to the old address must not work anymore.
+            user.ResetCodeHash = null;
+            user.ResetCodeExpiresAt = null;
         }
-        user.Email = request.Email;
         user.Username = request.Username;
-        await _context.SaveChangesAsync();
+        if (!await context.TrySaveUserAsync(user))
+        {
+            return Problem(statusCode: StatusCodes.Status409Conflict, detail: "The email is already taken.");
+        }
         return Ok(UserResponse.From(user));
     }
 
-    /// <summary>Permanently deletes a user together with all their transactions and categories.</summary>
-    /// <param name="id">User ID.</param>
+    /// <summary>Permanently deletes the logged-in user together with all their transactions and categories.</summary>
     /// <response code="204">The user was deleted.</response>
-    /// <response code="404">The user does not exist.</response>
-    [HttpDelete("{id}")]
-    public async Task<IActionResult> DeleteUser(int id)
+    [HttpDelete]
+    public async Task<IActionResult> DeleteMe()
     {
+        var userId = User.GetUserId();
         // Either everything is deleted or nothing is.
-        await using var dbTransaction = await _context.Database.BeginTransactionAsync();
-        await _context.Transactions.Where(t => t.UserId == id).ExecuteDeleteAsync();
-        await _context.Category.Where(c => c.UserId == id).ExecuteDeleteAsync();
-        var deleted = await _context.Users.Where(u => u.Id == id).ExecuteDeleteAsync();
+        await using var dbTransaction = await context.Database.BeginTransactionAsync();
+        await context.Transactions.Where(t => t.UserId == userId).ExecuteDeleteAsync();
+        await context.Category.Where(c => c.UserId == userId).ExecuteDeleteAsync();
+        await context.Users.Where(u => u.Id == userId).ExecuteDeleteAsync();
         await dbTransaction.CommitAsync();
-        return deleted == 0 ? NotFound() : NoContent();
+        return NoContent();
     }
 }
